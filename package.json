@@ -1,8 +1,24 @@
 {
   "name": "@usebila/sdk",
-  "version": "1.0.0",
-  "description": "The official TypeScript library for the Bila API",
-  "author": "Bila <>",
+  "version": "1.0.1",
+  "description": "Take mobile money payments in Zambia with MTN, Airtel and Zamtel, and send payouts. The official Bila SDK for TypeScript and JavaScript.",
+  "keywords": [
+    "bila",
+    "payments",
+    "mobile-money",
+    "zambia",
+    "mtn-momo",
+    "airtel-money",
+    "zamtel",
+    "payouts",
+    "sdk",
+    "typescript"
+  ],
+  "homepage": "https://docs.usebila.com/docs/sdks/type-script-sdk",
+  "bugs": {
+    "email": "support@usebila.com"
+  },
+  "author": "Bila (https://usebila.com)",
   "types": "dist/index.d.ts",
   "main": "dist/index.js",
   "type": "commonjs",

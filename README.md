@@ -1,172 +1,169 @@
-# Bila TypeScript API Library
+<!-- npm shows the copy of this page that is inside the newest version, so a change here needs a new release. Write every link and picture as a full address. -->
 
-[![NPM version](<https://img.shields.io/npm/v/@usebila%2Fsdk.svg?label=npm%20(stable)>)](https://npmjs.org/package/@usebila/sdk) ![npm bundle size](https://img.shields.io/bundlephobia/minzip/@usebila%2Fsdk)
+![Bila SDK. Mobile money in your code. Take payments with MTN, Airtel and Zamtel. TypeScript, Python, Go, Java, PHP and C#.](https://raw.githubusercontent.com/bilasdk/typescript/main/.github/assets/cover.webp)
 
-This library provides convenient access to the Bila REST API from server-side TypeScript or JavaScript.
+The official [Bila](https://usebila.com) SDK for TypeScript and JavaScript. Take mobile money payments in Zambia and send payouts from your website or app.
 
-The full API of this library can be found in [api.md](api.md).
+[Guide](https://docs.usebila.com/docs/sdks/type-script-sdk) · [API reference](https://docs.usebila.com/docs/api-reference/introduction) · [Get a test key](https://docs.usebila.com/docs/developers/quickstart)
 
-It is generated with [Stainless](https://www.stainless.com/).
+## Install
 
-## Installation
-
-```sh
+```bash
 npm install @usebila/sdk
 ```
 
-## Usage
+It works with [Node.js](https://nodejs.org) 20 or newer, and types are included. Use it on your server only, because a secret key must never reach a browser or a mobile app.
 
-<!-- prettier-ignore -->
-```js
+## Take a payment
+
+You need a test key, and your server's IP address has to be on your allowed list. The [quickstart](https://docs.usebila.com/docs/developers/quickstart) shows how to set up both. Keep the key in `BILA_API_KEY`, not in your code.
+
+```ts
 import Bila from '@usebila/sdk';
 
 const client = new Bila({
-  apiKey: 'Your API key',
-  environment: 'sandbox', // either production or sandbox
+  apiKey: process.env.BILA_API_KEY,
+  environment: 'sandbox',
 });
 
+// Your wallet's ID stays the same, so look it up once and save it
 const accounts = await client.accounts.list();
-```
+const wallet = accounts.data?.data.find(({ type }) => type === 'main');
+if (!wallet) throw new Error('Main wallet not found');
 
-## Examples
+// A new reference for each payment, starting with your business name.
+// Save it with the order before you send the request
+const reference = 'yourbusiness-order-0001';
 
-Runnable examples live in the [examples](./examples/) directory. Each file demonstrates a specific area of the API:
-
-| Example                                                     | Description                                          |
-| ----------------------------------------------------------- | ---------------------------------------------------- |
-| [accounts.ts](./examples/accounts.ts)                       | Retrieve accounts, list accounts, and check balances |
-| [banks.ts](./examples/banks.ts)                             | List supported banks and financial institutions      |
-| [collections.ts](./examples/collections.ts)                 | Collect payments via mobile money                    |
-| [resolve.ts](./examples/resolve.ts)                         | Verify bank account and mobile money details         |
-| [transactions.ts](./examples/transactions.ts)               | Retrieve and list transaction history                |
-| [transfer-recipients.ts](./examples/transfer-recipients.ts) | Manage payout recipients                             |
-| [transfers.ts](./examples/transfers.ts)                     | Send payouts via bank transfer and mobile money      |
-| [webhooks.ts](./examples/webhooks.ts)                       | Configure webhooks and manage delivery history       |
-
-To run an example from this repository:
-
-```sh
-pnpm install
-pnpm tsn -T examples/accounts.ts
-```
-
-Replace `accounts.ts` with any example from the table above. Set your API key in the example file before running.
-
-## TypeScript types
-
-Every API method has typed request params and responses. You only need one import — types are available on the `Bila` namespace:
-
-<!-- prettier-ignore -->
-```ts
-import Bila from '@usebila/sdk';
-
-const client = new Bila({
-  apiKey: 'Your API key',
-  environment: 'sandbox',
+const payment = await client.collections.initiateMobileMoneyCollection({
+  amount: 100, // in kwacha
+  reference,
+  phone: '0960000000',
+  operator: 'mtn', // or 'airtel', or 'zamtel'
+  country: 'zm',
+  walletId: wallet.id,
+  customerName: 'John Doe', // optional
+  narration: 'Order 0001', // optional
 });
 
-// Response type — what the API returns
-const accounts: Bila.AccountListResponse = await client.accounts.list();
-
-// Request type — what you send to the API
-const params: Bila.CollectionListParams = {
-  accountId: 'your-wallet-id',
-  page: 1,
-  perPage: 50,
-};
-const collections = await client.collections.list(params);
+console.log(payment.data?.status); // pending
 ```
 
-Type names follow a simple pattern:
+On live, the customer gets a prompt on their phone and approves it with their PIN. In the sandbox there is no prompt, and the payment completes by itself within a few minutes.
 
-| Kind           | Pattern                      | Example                         |
-| -------------- | ---------------------------- | ------------------------------- |
-| Response       | `{Resource}{Action}Response` | `Bila.TransferRetrieveResponse` |
-| Request params | `{Resource}{Action}Params`   | `Bila.WebhookCreateParams`      |
+The samples work in JavaScript and in TypeScript. They use `import` and `await` at the top level, so save them in a file that ends in `.mjs`.
 
-Hover over any method or type in your editor to see field-level documentation. See [api.md](api.md) for the full list of types, or browse the [examples](./examples/) for real usage.
+## Check that it was paid
 
-## Handling errors
-
-When the library is unable to connect to the API,
-or if the API returns a non-success status code (i.e., 4xx or 5xx response),
-a subclass of `APIError` will be thrown:
-
-<!-- prettier-ignore -->
 ```ts
-import Bila from '@usebila/sdk';
+const result = await client.collections.getStatusByReference(reference);
 
-const client = new Bila({
-  apiKey: 'Your API key',
-  environment: 'sandbox',
+if (result.data?.status === 'successful') {
+  // The customer has paid
+}
+```
+
+Hand over goods only when the `status` inside `data` is `successful`. The `status` at the top only says whether your request worked.
+
+## If a call fails
+
+When Bila refuses a request, the SDK throws a `Bila.APIError` with a `4xx` status and a message that says why. [What each message means](https://docs.usebila.com/docs/developers/errors)
+
+A `429` means you're sending too fast. Wait a little, then send the same request again.
+
+**Any other error is different.** A timeout, a lost connection or a `5xx` error can come after your request has reached Bila, so the customer may still pay. The SDK tries twice more by itself, always with the same reference, so nobody pays twice. If it still fails, look the payment up by its reference:
+
+| Answer       | What to do                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `pending`    | Don't send it again. Look it up again later                                                              |
+| `successful` | Don't send it again. The customer has paid                                                               |
+| `failed`     | The customer hasn't paid. To try again, use a new reference                                              |
+| `404`        | Bila has no record of it yet. Send it again with the **same reference**, however many times you've tried |
+
+The SDK throws a `404` as a `Bila.NotFoundError`.
+
+Sending the same reference again is safe. If your first request did arrive, Bila answers with that payment and doesn't make a second one. A new reference is always a new payment, so never make one because time or tries ran out.
+
+A `400` that says the reference `already exists` isn't a refusal. It means your first request arrived, and the rest of the message says what to do. [How to retry safely](https://docs.usebila.com/docs/developers/errors#retry-safely)
+
+## Get told when a customer pays
+
+Bila can call your server when a payment succeeds or fails. [Add a webhook](https://docs.usebila.com/docs/webhooks#add-a-webhook) and keep its signing secret in `BILA_WEBHOOK_SECRET`. Then check the signature on every call, so nobody else can tell your shop that an order is paid. With [Express](https://expressjs.com):
+
+```ts
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import express from 'express';
+
+const secret = process.env.BILA_WEBHOOK_SECRET;
+if (!secret) throw new Error('BILA_WEBHOOK_SECRET is missing');
+
+const app = express();
+const rawBody = express.text({ type: '*/*' }); // the body as it arrived
+
+app.post('/webhooks/bila', rawBody, (req, res) => {
+  const timestamp = req.get('X-Bila-Timestamp');
+  const hmac = createHmac('sha256', secret);
+  hmac.update(`${timestamp}.${req.body}`);
+  const expected = Buffer.from(`sha256=${hmac.digest('hex')}`);
+  const received = Buffer.from(req.get('X-Bila-Signature') ?? '');
+
+  // Refuse a wrong signature, and any call older than 5 minutes
+  const sameLength = received.length === expected.length;
+  const recent = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+  if (!recent || !sameLength || !timingSafeEqual(received, expected)) {
+    res.sendStatus(400);
+    return;
+  }
+
+  res.sendStatus(200); // answer first, then do the work
+  const { reference } = JSON.parse(req.body);
+  // Look this payment up before you mark the order as paid
 });
 
-try {
-  const account = await client.accounts.retrieve('account-id');
-  console.log(account);
-} catch (err) {
-  if (err instanceof Bila.APIError) {
-    console.error(
-      JSON.stringify(
-        {
-          status: err.status,
-          name: err.name,
-          message: err.message,
-          headers: Object.fromEntries(err.headers?.entries?.() ?? []),
-        },
-        null,
-        2,
-      ),
-    );
-  } else {
-    throw err;
-  }
-}
+app.listen(3000);
 ```
 
-Example output:
+If your app uses `express.json()`, put this route above it, because the check needs the body exactly as it arrived. The same event can come more than once, so act on it only once for each reference. [All events](https://docs.usebila.com/docs/webhooks#events)
 
-```json
-{
-  "status": 401,
-  "name": "Error",
-  "message": "401 Invalid API key",
-  "headers": {
-    "content-type": "application/json; charset=utf-8"
-  }
-}
-```
+## Send a payout
 
-To handle a specific error, check the status code or use `instanceof`:
-
-<!-- prettier-ignore -->
 ```ts
-} catch (err) {
-  if (err instanceof Bila.AuthenticationError) {
-    // 401 — invalid API key
-  } else if (err instanceof Bila.NotFoundError) {
-    // 404 — resource not found
-  } else if (err instanceof Bila.APIError) {
-    // other API errors
-  } else {
-    throw err;
-  }
-}
+const payout = await client.transfers.initiateMobileMoneyTransfer({
+  amount: 20,
+  reference: 'yourbusiness-payout-0001',
+  phone: '0960000000',
+  operator: 'mtn',
+  country: 'zm',
+  recipientName: 'Jane Doe',
+  narration: 'Supplier payment',
+});
+
+console.log(payout.data?.status); // pending
 ```
 
-Error codes are as follows:
+The money comes from your main wallet, which has to cover the amount and the fee. To pay from another wallet, add its `walletId`. Check the result with `transfers.getStatusByReference`.
 
-| Status Code | Error Type                 |
-| ----------- | -------------------------- |
-| 400         | `BadRequestError`          |
-| 401         | `AuthenticationError`      |
-| 403         | `PermissionDeniedError`    |
-| 404         | `NotFoundError`            |
-| 422         | `UnprocessableEntityError` |
-| 429         | `RateLimitError`           |
-| >=500       | `InternalServerError`      |
-| N/A         | `APIConnectionError`       |
+**Look a payout up before you send it again, whatever the error was**, even a `400`. If you send it with a new reference, Bila pays it a second time. [If a payout gets no answer](https://docs.usebila.com/docs/developers/transfers/overview#if-you-get-no-answer)
 
-## Contributing
+## Go live
 
-See [the contributing documentation](./CONTRIBUTING.md).
+Use a live key and set `environment` to `'production'`, which is also what you get if you leave it out. Live has its own wallet IDs, webhooks and list of allowed addresses. [How to go live](https://docs.usebila.com/docs/sandbox/go-live)
+
+## What it can't do yet
+
+For these, send the request yourself with the same key:
+
+| To                                                          | See                                                                                                 |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Pay a bank account                                          | [Bank transfers](https://docs.usebila.com/docs/developers/transfers/overview#pay-a-bank-account)    |
+| Save a bank account to pay later                            | [Bank recipients](https://docs.usebila.com/docs/developers/recipients/overview#save-a-bank-account) |
+| Add a wallet for a branch or a project                      | [Accounts](https://docs.usebila.com/docs/developers/accounts/overview)                              |
+| Take payments for other businesses, with splits and refunds | [Bila Platforms](https://docs.usebila.com/docs/platforms/overview)                                  |
+
+Don't use the SDK's `initiateBankTransfer` or `createBankAccount`. They leave out the SWIFT code, so Bila refuses them.
+
+## Help
+
+Email [support@usebila.com](mailto:support@usebila.com) with the payment's `reference` and the time. Never send us your secret key. To report a security problem, use the subject "Security: Bila SDK".
+
+Using an AI assistant? [Bila MCP](https://docs.usebila.com/docs/developers/ai/bila-mcp) lets it read our docs and test your checkout in the sandbox.

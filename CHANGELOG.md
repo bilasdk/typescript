@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+A new page for npm and GitHub, with samples for payments, errors, webhooks and payouts. The code is the same as in 1.0.0.
+
 ## 1.0.0 (2026-06-03)
 
 First stable release of the official Bila TypeScript SDK, published as [`@usebila/sdk`](https://www.npmjs.com/package/@usebila/sdk).
